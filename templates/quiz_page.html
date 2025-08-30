@@ -1,0 +1,140 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>クイズに挑戦</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .quiz-container { max-width: 800px; margin: 40px auto; background: white; border-radius: 15px; padding: 30px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); }
+        #topic-selection button { margin: 5px; }
+        #quiz-area { margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="quiz-container">
+            <a href="/" class="btn btn-sm btn-outline-secondary mb-3">ホームに戻る</a>
+            <h2 class="text-center mb-4">クイズに挑戦</h2>
+            
+            <div id="topic-selection">
+                <h4>単元を選択してください</h4>
+                <!-- トピックボタンはJSで動的に生成 -->
+            </div>
+
+            <hr class="my-4">
+
+            <div id="quiz-area">
+                <!-- クイズはここに表示 -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const topicSelectionDiv = document.getElementById('topic-selection');
+        const quizAreaDiv = document.getElementById('quiz-area');
+
+        // 最初にトピック一覧を取得してボタンを生成
+        window.addEventListener('load', async () => {
+            try {
+                const response = await fetch('/api/topics');
+                const topics = await response.json();
+                
+                topics.forEach(topic => {
+                    const btn = document.createElement('button');
+                    btn.className = 'btn btn-primary';
+                    btn.textContent = topic;
+                    btn.onclick = () => startQuiz(topic);
+                    topicSelectionDiv.appendChild(btn);
+                });
+
+                const randomBtn = document.createElement('button');
+                randomBtn.className = 'btn btn-info';
+                randomBtn.textContent = 'ランダム';
+                randomBtn.onclick = () => startQuiz(null); // topicがnullだとランダムになる
+                topicSelectionDiv.appendChild(randomBtn);
+
+            } catch (error) {
+                topicSelectionDiv.innerHTML = '<p class="text-danger">トピックの読み込みに失敗しました。</p>';
+            }
+        });
+
+        // クイズを開始する関数
+        async function startQuiz(topic) {
+            quizAreaDiv.innerHTML = '<i>クイズを生成しています...</i>';
+            
+            const requestBody = JSON.stringify({ topic: topic });
+            console.log('Sending quiz request with body:', requestBody);
+
+            try {
+                const response = await fetch('/api/quiz', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: requestBody
+                });
+                const data = await response.json();
+
+                if (data.error) {
+                    quizAreaDiv.innerHTML = `<p class="text-danger">${data.error}</p>`;
+                    return;
+                }
+                displayQuiz(data);
+            } catch (error) {
+                quizAreaDiv.innerHTML = '<p class="text-danger">クイズの生成でエラーが発生しました。</p>';
+            }
+        }
+
+        // クイズを表示する関数
+        function displayQuiz(quizData) {
+            quizAreaDiv.innerHTML = ''; // 以前のコンテンツをクリア
+
+            const questionElem = document.createElement('h5');
+            questionElem.textContent = `問題: ${quizData.question}`;
+            quizAreaDiv.appendChild(questionElem);
+
+            const optionsDiv = document.createElement('div');
+            optionsDiv.className = 'list-group';
+
+            quizData.options.forEach(option => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'list-group-item list-group-item-action';
+                item.textContent = option;
+                item.onclick = () => submitAnswer(quizData, option); // DOM要素に直接ハンドラをアタッチ
+                optionsDiv.appendChild(item); // 実際のDOM要素を追加
+            });
+            quizAreaDiv.appendChild(optionsDiv);
+        }
+
+        // 回答を送信・判定する関数
+        async function submitAnswer(quizData, selectedOption) {
+            const isCorrect = (selectedOption === quizData.answer);
+            const topic = quizData.topic;
+
+            // 結果をサーバーに送信
+            await fetch('/api/submit_answer', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ topic: topic, is_correct: isCorrect })
+            });
+
+            // フィードバックを表示
+            let feedbackHtml = '';
+            if (isCorrect) {
+                feedbackHtml = '<div class="alert alert-success mt-3"><b>正解です！</b> 素晴らしい！</div>';
+            } else {
+                feedbackHtml = `<div class="alert alert-danger mt-3"><b>不正解...</b> 正解は「${quizData.answer}」でした。</div>`;
+            }
+            quizAreaDiv.innerHTML += feedbackHtml;
+
+            // ボタンを無効化
+            document.querySelectorAll('.list-group-item-action').forEach(b => b.disabled = true);
+        }
+
+    </script>
+</body>
+</html>

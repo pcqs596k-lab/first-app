@@ -1,0 +1,126 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>学習アシスタント</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .chat-container { max-width: 800px; margin: 40px auto; background: white; border-radius: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); overflow: hidden;}
+        .chat-header { background: #0d6efd; color: white; padding: 15px; text-align: center; font-size: 1.5rem; }
+        .chat-window { height: 50vh; overflow-y: auto; padding: 20px; border-top: 1px solid #ddd; border-bottom: 1px solid #ddd;}
+        .chat-message { margin-bottom: 15px; }
+        .chat-message.user { text-align: right; }
+        .chat-message .message-bubble { display: inline-block; padding: 10px 15px; border-radius: 20px; max-width: 80%; }
+        .chat-message.user .message-bubble { background-color: #0d6efd; color: white; }
+        .chat-message.ai .message-bubble { background-color: #e9ecef; color: #333; }
+        .input-area { padding: 20px; display: flex; gap: 10px; }
+        .quiz-options button { margin: 5px; }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <div class="chat-header">学習アシスタント</div>
+        <div class="chat-window" id="chat-window"></div>
+        <div class="input-area">
+            <input type="text" id="user-input" class="form-control" placeholder="質問を入力してください...">
+            <button id="ask-btn" class="btn btn-primary">質問</button>
+            <button id="quiz-btn" class="btn btn-success">クイズ</button>
+        </div>
+    </div>
+
+    <script>
+        const chatWindow = document.getElementById('chat-window');
+        const userInput = document.getElementById('user-input');
+        const askBtn = document.getElementById('ask-btn');
+        const quizBtn = document.getElementById('quiz-btn');
+
+        // メッセージをチャットに追加するヘルパー関数
+        function addMessage(sender, text) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `chat-message ${sender}`;
+            const bubble = document.createElement('div');
+            bubble.className = 'message-bubble';
+            bubble.innerHTML = text; // innerHTMLを使ってHTMLタグを解釈させる
+            messageDiv.appendChild(bubble);
+            chatWindow.appendChild(messageDiv);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        // 「質問」ボタンの処理
+        askBtn.addEventListener('click', async () => {
+            const question = userInput.value;
+            if (!question) return;
+
+            addMessage('user', question);
+            userInput.value = '';
+            addMessage('ai', '<i>考え中...</i>');
+
+            try {
+                const response = await fetch('/api/ask', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question: question })
+                });
+                const data = await response.json();
+                const lastMessage = chatWindow.querySelector('.chat-message.ai:last-child .message-bubble');
+                lastMessage.innerHTML = data.answer || data.error;
+            } catch (error) {
+                const lastMessage = chatWindow.querySelector('.chat-message.ai:last-child .message-bubble');
+                lastMessage.textContent = 'サーバーとの通信でエラーが発生しました。';
+            }
+        });
+        
+        // Enterキーでも質問を送信
+        userInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                askBtn.click();
+            }
+        });
+
+        // 「クイズ」ボタンの処理
+        quizBtn.addEventListener('click', async () => {
+            addMessage('ai', '<i>クイズを生成しています...</i>');
+            try {
+                const response = await fetch('/api/quiz', { method: 'POST' });
+                const data = await response.json();
+
+                if (data.error) {
+                    const lastMessage = chatWindow.querySelector('.chat-message.ai:last-child .message-bubble');
+                    lastMessage.textContent = data.error;
+                    return;
+                }
+
+                let quizHtml = `<b>問題:</b> ${data.question}<br><div class="quiz-options">`;
+                data.options.forEach(option => {
+                    const btn = document.createElement('button');
+                    btn.className = 'btn btn-outline-primary';
+                    btn.textContent = option;
+                    btn.onclick = () => {
+                        if(option === data.answer) {
+                            addMessage('ai', '<b>正解です！</b>');
+                        } else {
+                            addMessage('ai', `<b>不正解...</b> 正解は「${data.answer}」でした。`);
+                        }
+                        // Disable all option buttons after answering
+                        document.querySelectorAll('.quiz-options button').forEach(b => b.disabled = true);
+                    };
+                    quizHtml += btn.outerHTML;
+                });
+                quizHtml += '</div>';
+                
+                const lastMessage = chatWindow.querySelector('.chat-message.ai:last-child .message-bubble');
+                lastMessage.innerHTML = quizHtml;
+
+            } catch (error) {
+                const lastMessage = chatWindow.querySelector('.chat-message.ai:last-child .message-bubble');
+                lastMessage.textContent = 'クイズの生成でエラーが発生しました。';
+            }
+        });
+
+        addMessage('ai', 'こんにちは！学習アシスタントです。下のボックスに質問を入力するか、「クイズ」ボタンを押してください。');
+    </script>
+</body>
+</html>
